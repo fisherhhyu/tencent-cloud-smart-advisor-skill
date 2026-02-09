@@ -43,7 +43,7 @@ def get_credentials():
     return credential.Credential(secret_id, secret_key)
 
 
-def get_risks(region=None, risk_level=None, product=None):
+def get_risks(region=None, risk_level=None, product=None, healthy_only=False):
     """
     Fetch risk inspection results from Tencent Cloud Advisor.
 
@@ -51,6 +51,7 @@ def get_risks(region=None, risk_level=None, product=None):
         region (str): Tencent Cloud region (e.g., ap-guangzhou)
         risk_level (str): Filter by risk level (Critical, High, Medium, Low, Info)
         product (str): Filter by product name
+        healthy_only (bool): If True, show "Healthy" when no risks found
 
     Returns:
         list: List of risk objects
@@ -92,12 +93,31 @@ def get_risks(region=None, risk_level=None, product=None):
                 }
 
                 # Apply filters
+                # Default filter: only include High and Medium risks
+                if not risk_level and not product and not healthy_only:
+                    if risk['level'] not in ['High', 'Medium']:
+                        continue
+                # User-specified filters
                 if risk_level and risk['level'] != risk_level:
                     continue
                 if product and risk['product'] != product:
                     continue
 
                 risks.append(risk)
+
+        # If healthy_only is True and no risks found, return "Healthy" status
+        if healthy_only and not risks:
+            return [{
+                'riskId': 'healthy',
+                'level': 'Healthy',
+                'product': 'All',
+                'resourceType': 'System',
+                'resourceId': 'Healthy',
+                'riskType': 'No Issues',
+                'suggestion': 'All resources are healthy',
+                'status': 'Healthy',
+                'lastUpdateTime': datetime.now().isoformat(),
+            }]
 
         return risks
 
@@ -156,11 +176,12 @@ def main():
     parser.add_argument('--product', help='Filter by product name')
     parser.add_argument('--json', action='store_true', help='Output as JSON instead of table')
     parser.add_argument('--output', '-o', help='Write output to file')
+    parser.add_argument('--healthy-only', action='store_true', help='Show "Healthy" when no risks found (for High/Medium only)')
 
     args = parser.parse_args()
 
-    # Fetch risks
-    risks = get_risks(args.region, args.level, args.product)
+    # Fetch risks (only High and Medium by default, or if healthy_only is True)
+    risks = get_risks(args.region, args.level, args.product, args.healthy_only)
 
     # Print summary
     print_summary(risks)

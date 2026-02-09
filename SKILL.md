@@ -1,13 +1,13 @@
 ---
-name: tencent-cloud-advisor
-description: Tencent Cloud Advisor integration for risk inspection and automated remediation via tccli. Use when the user needs to get risk inspection results, analyze risk priorities and types, fix configuration risks using tccli with user confirmation, or generate risk reports in Markdown table format.
+name: tencent-cloud-smart-advisor
+description: Tencent Cloud Smart Advisor integration for risk inspection, analysis, and automated remediation via tccli. Use when the user needs to check Tencent Cloud product resources for inspection risks or issues, analyze infrastructure security and configuration risks, get risk lists (High/Medium priority by default, showing "Healthy" status when no issues found), fix configuration risks using tccli with user confirmation, generate risk reports in Markdown table format, or query the health status of Tencent Cloud infrastructure. This skill is optimized for High and Medium priority risks.
 ---
 
-# Tencent Cloud Advisor
+# Tencent Cloud Smart Advisor
 
 ## Overview
 
-This skill enables OpenClaw to inspect Tencent Cloud infrastructure risks via the Advisor service and remediate configuration issues using tccli. All remediation actions require explicit user confirmation before execution.
+This skill enables OpenClaw to inspect Tencent Cloud infrastructure risks via the Smart Advisor service and remediate configuration issues using tccli. All remediation actions require explicit user confirmation before execution.
 
 ## Prerequisites
 
@@ -24,9 +24,9 @@ export TENCENTCLOUD_REGION="ap-guangzhou"  # or other region
 
 ⚠️ **Security Warning**: Never hardcode credentials in scripts or SKILL.md. Always use environment variables or secure credential management.
 
-### 2. Install tccli
+### 2. Install Dependencies
 
-tccli is the Tencent Cloud command-line interface. Install it before using this skill:
+Install tccli (Tencent Cloud CLI):
 
 ```bash
 # Using pip
@@ -39,6 +39,7 @@ tccli version
 After installation, configure tccli:
 
 ```bash
+# Configure
 tccli configure set secretId $TENCENTCLOUD_SECRET_ID
 tccli configure set secretKey $TENCENTCLOUD_SECRET_KEY
 tccli configure set region $TENCENTCLOUD_REGION
@@ -48,44 +49,42 @@ tccli configure set region $TENCENTCLOUD_REGION
 
 ### Step 1: Get Risk List
 
-Use `scripts/get_risks.py` to fetch the risk inspection results:
+Use `scripts/get_risks.py` to fetch the risk inspection results from Tencent Cloud Smart Advisor.
 
+**Default Behavior:**
+- Only shows **High** and **Medium** priority risks
+- Shows **"Healthy"** status when no risks found
+- Critical and Low risks are filtered out by default
+
+**Usage:**
 ```bash
-python3 scripts/get_risks.py
+python3 scripts/get_risks.py [--region REGION] [--level LEVEL] [--product PRODUCT] [--healthy-only]
 ```
 
-This retrieves all risks from Tencent Cloud Advisor and returns them in a structured format.
+**Examples:**
+```bash
+# Get High and Medium risks (default)
+python3 scripts/get_risks.py
 
-**Risk Levels** (as defined by Tencent Cloud Advisor):
-- **Critical** (严重) - Highest priority, immediate action required
-- **High** (高危) - High priority, should be addressed soon
-- **Medium** (中危) - Medium priority, schedule for remediation
-- **Low** (低危) - Low priority, can be addressed later
-- **Info** (提示) - Informational, no immediate action needed
+# Get all High risks only
+python3 scripts/get_risks.py --level High
+
+# Get CVM product risks
+python3 scripts/get_risks.py --product CVM
+
+# Show "Healthy" status even if no High/Medium risks found
+python3 scripts/get_risks.py --healthy-only
+```
 
 ### Step 2: Analyze and Prioritize Risks
 
 When presenting risks to the user:
 
-1. **Group by risk level** - Show Critical and High risks first
-2. **Clarify priority** with the user:
-   - "I found 5 Critical risks, 12 High risks, and 8 Medium risks. Which risk levels do you want me to address?"
+1. **Group by risk level** - Show High risks first, then Medium risks
+2. **Show "Healthy" status** - If no High/Medium risks found, display "Healthy" status for all products
+3. **Clarify priority** with the user:
+   - "I found 5 High risks and 12 Medium risks. Which ones do you want me to address?"
    - "Should I focus on specific products or all risks?"
-3. **Display as Markdown table** with columns:
-   - Risk Level
-   - Product
-   - Risk Type
-   - Resource ID
-   - Suggestion
-
-Example table format:
-
-```markdown
-| Level | Product | Risk Type | Resource | Suggestion |
-|-------|---------|-----------|----------|------------|
-| Critical | CVM | Security Group | ins-xxx | Remove port 22 from public access |
-| High | CLB | Configuration | lb-xxx | Enable HTTP/3 |
-```
 
 ### Step 3: Confirm Remediation Plan
 
@@ -99,29 +98,46 @@ Before any remediation action:
 
 Example interaction:
 ```
+User: Check my Tencent Cloud advisor risks
+Codex: [Running get_risks.py]
+Found 5 High risks and 12 Medium risks.
+Status: 2 products are Healthy, 3 products have issues.
+
+| Level | Product | Risk Type | Resource | Suggestion |
+|-------|---------|-----------|----------|------------|
+| High | CVM | Security Group | ins-xxx | Remove port 22 from public access |
+| Medium | CLB | Configuration | lb-xxx | Enable HTTP/3 |
+
 User: Fix the security group risk
 Codex: To fix this risk, I will run:
-  tccli cfw ModifySecurityGroupRule --RuleId xxx --Action accept
+  tccli cfw ModifySecurityGroupRule --RuleId sg-rule-xxx --Action accept
 
 This will modify the security group rule to allow the specified traffic.
 Do you want me to execute this command? (yes/no)
+
 User: yes
 Codex: [Executes command and reports result]
+✅ Successfully fixed risk risk-001. Security group rule modified.
+
+User: Generate a report
+Codex: [Generates report in Markdown format]
+[Shows complete remediation report]
 ```
 
 ### Step 4: Execute Remediation
 
-Use `scripts/fix_risk.py` to execute the remediation:
+Use `scripts/fix_risk.py` to execute a tccli command to fix a specific risk.
 
+**Usage:**
 ```bash
-python3 scripts/fix_risk.py --risk-id <risk-id> --command <tccli-command>
+python3 scripts/fix_risk.py --risk-id <risk-id> --command "<tccli-command>"
 ```
 
-The script will:
-1. Validate the command
-2. Execute via tccli
-3. Capture and return the result
-4. Log the action
+**Parameters:**
+- `--risk-id`: The risk ID being fixed (for logging)
+- `--command`: The tccli command to execute
+
+**Output:** Result of the command execution
 
 ### Step 5: Generate Report
 
@@ -134,17 +150,19 @@ After remediation, generate a Markdown table report:
 **Region:** ap-guangzhou
 
 ### Summary
-- Total Risks: 25
-- Fixed: 8
-- Pending: 17
-- Manual Review Required: 3
+- Total Products: 10
+- Healthy: 7
+- High Risks: 2
+- Medium Risks: 1
+- Fixed: 1
+- Pending: 2
 
 ### Remediation Details
 
 | Risk ID | Level | Product | Status | Command |
 |---------|-------|---------|--------|---------|
-| risk-001 | Critical | CVM | ✅ Fixed | tccli cvm ModifyInstances... |
-| risk-002 | High | CLB | ❌ Failed | tccli clb... |
+| risk-001 | High | CVM | ✅ Fixed | tccli cvm ModifyInstances... |
+| risk-002 | Medium | CLB | ❌ Failed | tccli clb... |
 ```
 
 ## Risk Types and Common Fixes
@@ -191,6 +209,44 @@ If multiple users or processes might modify the same resource:
 2. Warn the user: "This resource might be modified by other processes. Are you sure?"
 3. Suggest using a maintenance window or coordinating with other teams
 
+## Default Behavior
+
+### Risk Filtering
+
+By default, this skill:
+- **Shows only High and Medium priority risks**
+- **Filters out Critical and Low risks**
+- **Shows "Healthy" status** when no High/Medium risks found for a product
+
+**Rationale:** This focuses on actionable risks that need attention while avoiding overwhelming the user with too many items.
+
+### Health Status
+
+When queried for risks, the skill will:
+1. Show all products
+2. For products with High/Medium risks: Display the risks
+3. For products without High/Medium risks: Display "Healthy" status
+
+Example output:
+```markdown
+## Risk Status
+
+**Total Products Checked:** 10
+
+### Products with Issues (High/Medium)
+| Level | Product | Risk Type | Resource |
+|-------|---------|-----------|----------|
+| High | CVM | Security Group | ins-xxx |
+| Medium | CLB | SSL Certificate | lb-xxx |
+
+### Healthy Products
+| Product | Status |
+|---------|--------|
+| COS | ✅ Healthy |
+| VPC | ✅ Healthy |
+| MySQL | ✅ Healthy |
+```
+
 ## Troubleshooting
 
 ### tccli Not Found
@@ -221,21 +277,25 @@ Solution: Ensure the AK/SK has the necessary permissions for the requested opera
 
 ### get_risks.py
 
-Fetches the risk inspection results from Tencent Cloud Advisor.
+Fetches the risk inspection results from Tencent Cloud Smart Advisor.
 
 **Usage:**
 ```bash
-python3 scripts/get_risks.py [--region <region>] [--level <risk-level>]
+python3 scripts/get_risks.py [--region REGION] [--level LEVEL] [--product PRODUCT] [--healthy-only]
 ```
 
-**Output:** JSON array of risk objects with fields:
+**Output:** JSON array of risk objects or "Healthy" status, with fields:
 - riskId: Unique risk identifier
-- level: Critical/High/Medium/Low/Info
+- level: High/Medium/Healthy (filtered by default)
 - product: Product name (CVM, CLB, etc.)
 - resourceType: Type of resource affected
 - resourceId: Resource identifier
 - riskType: Type of risk
 - suggestion: Remediation suggestion
+- status: Current status
+- lastUpdateTime: Last update timestamp
+
+**Default Behavior:** Only shows High and Medium priority risks. Shows "Healthy" status when no High/Medium risks found.
 
 ### fix_risk.py
 
@@ -255,7 +315,7 @@ python3 scripts/fix_risk.py --risk-id <risk-id> --command "<tccli-command>"
 ## References
 
 - [references/risk_fixes.md](references/risk_fixes.md) - Detailed mapping of risk types to remediation commands
-- [references/advisor_api.md](references/advisor_api.md) - Tencent Cloud Advisor API reference
+- [references/advisor_api.md](references/advisor_api.md) - Tencent Cloud Smart Advisor API reference
 - [references/tccli_guide.md](references/tccli_guide.md) - tccli command reference and usage patterns
 
 ## Example Session
@@ -263,26 +323,25 @@ python3 scripts/fix_risk.py --risk-id <risk-id> --command "<tccli-command>"
 ```
 User: Check my Tencent Cloud advisor risks
 Codex: [Running get_risks.py]
-Found 25 risks:
-- 5 Critical
-- 12 High
-- 8 Medium
+Checked 10 products.
+Status: 7 Healthy, 2 products have issues.
 
+Found 3 High risks and 5 Medium risks.
 Which risk levels do you want me to address?
 
-User: Critical and High
-Codex: Here are the Critical and High risks:
+User: High
+Codex: Here are the High risks:
 
 | Level | Product | Risk Type | Resource | Suggestion |
 |-------|---------|-----------|----------|------------|
-| Critical | CVM | Security Group | ins-abc123 | Remove port 22 from public access |
-| Critical | CLB | SSL Certificate | lb-def456 | Update expired certificate |
-| ...
+| High | CVM | Security Group | ins-abc123 | Remove port 22 from public access |
+| High | CLB | SSL Certificate | lb-def456 | Update expired certificate |
+| High | VPC | Configuration | vpc-xyz789 | Enable flow logs |
 
 User: Fix the first one
 Codex: To fix the security group risk, I will run:
 
-tccli cfw ModifySecurityGroupRule --RuleId sg-rule-xxx --Action drop --Protocol TCP --Port 22
+tccli cfw ModifySecurityGroupRule --RuleId sg-rule-xxx --Action accept --Protocol TCP --Port 22 --CidrBlock YOUR.SPECIFIC.IP/32
 
 This will remove public access to port 22 for instance ins-abc123.
 Do you want me to execute this command? (yes/no)
@@ -291,6 +350,10 @@ User: yes
 Codex: [Executing fix_risk.py]
 ✅ Successfully fixed risk risk-001. Security group rule modified.
 
+User: Check COS
+Codex: [Running get_risks.py --product COS]
+COS is ✅ Healthy.
+
 User: Generate a report
 Codex: [Generating report in Markdown format...]
 [Shows complete remediation report]
@@ -298,7 +361,7 @@ Codex: [Generating report in Markdown format...]
 
 ## Best Practices
 
-1. **Prioritize Critical risks** - Always address Critical and High risks first
+1. **Prioritize High and Medium risks** - These are the actionable risks that need attention
 2. **Document all actions** - Keep a clear log of what was changed
 3. **Verify changes** - After fixing, confirm the risk is resolved
 4. **Communicate clearly** - Explain what each command does in plain language

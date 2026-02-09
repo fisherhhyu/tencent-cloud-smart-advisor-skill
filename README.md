@@ -4,8 +4,9 @@
 
 ## 功能特性
 
-- 📊 **获取风险列表** - 从腾讯云智能顾问获取巡检风险
+- 📊 **获取风险列表** - 从腾讯云智能顾问获取巡检风险（默认只显示 **High** 和 **Medium** 优先级风险）
 - 🔍 **风险分析** - 按级别、产品类型分析和优先级排序
+- 🟢 **健康状态** - 无 High/Medium 风险时显示"Healthy"状态
 - 🔧 **自动修复** - 使用 tccli 修复配置类风险（需用户确认）
 - 📝 **生成报告** - 生成 Markdown 格式的风险报告
 - 🔒 **安全机制** - 所有修复操作都需要用户明确确认
@@ -74,14 +75,23 @@ sudo cp tencent-cloud-smart-advisor-skill.skill /usr/local/lib/node_modules/open
 获取腾讯云智能顾问风险列表
 ```
 
-或使用更具体的查询：
+**默认行为：**
+- ✅ 只显示 **High** 和 **Medium** 优先级风险
+- ✅ 过滤掉 Critical 和 Low 级别（减少信息过载）
+- ✅ 无 High/Medium 风险时，显示 **"Healthy"** 状态
+
+**高级查询：**
 
 ```
-获取 Critical 级别的风险
+获取所有 Critical 风险
 ```
 
 ```
 获取 CVM 产品的风险
+```
+
+```
+显示健康状态（包括所有产品）
 ```
 
 ### 2. 查看风险详情
@@ -90,8 +100,8 @@ Skill 会以 Markdown 表格形式展示风险：
 
 | Level | Product | Risk Type | Resource | Suggestion |
 |-------|---------|-----------|----------|------------|
-| Critical | CVM | Security Group | ins-xxx | Remove port 22 from public access |
-| High | CLB | SSL Certificate | lb-xxx | Update expired certificate |
+| High | CVM | Security Group | ins-xxx | Remove port 22 from public access |
+| Medium | CLB | SSL Certificate | lb-xxx | Update expired certificate |
 
 ### 3. 修复风险
 
@@ -100,30 +110,65 @@ Skill 会以 Markdown 表格形式展示风险：
 2. 说明命令的作用
 3. 请求你的确认
 
-```
-修复第一个风险
-```
-
-示例对话：
+**示例对话：**
 
 ```
+User: 检查我的腾讯云风险
+Codex: [Running get_risks.py]
+找到 5 个高风险和 12 个中等风险。
+状态: 7 个产品健康，3 个产品有问题。
+
+| Level | Product | Risk Type | Resource | Suggestion |
+|-------|---------|-----------|----------|------------|
+| High | CVM | Security Group | ins-xxx | Remove port 22 from public access |
+| Medium | CLB | Configuration | lb-xxx | Enable HTTP/3 |
+
 User: 修复第一个风险
-Codex: 要修复这个风险，我将执行：
+Codex: 要修复这个风险，我将运行：
 
-tccli cfw ModifySecurityGroupRule --RuleId sg-rule-xxx --Action drop --Protocol TCP --Port 22 --CidrBlock 0.0.0.0/0
+tccli cfw ModifySecurityGroupRule --RuleId sg-rule-xxx --Action accept
 
-这将移除实例 ins-abc123 对公网端口 22 的访问。
+这将修改安全组规则以允许指定的流量。
 你想让我执行这个命令吗？(yes/no)
 
 User: yes
 Codex: [执行命令]
-✅ 成功修复风险 risk-001。安全组规则已修改。
+✅ 成功修复 risk-001。安全组规则已修改。
 ```
 
-### 4. 生成报告
+## 风险过滤逻辑
 
+### 默认过滤策略
+
+**Skill 默认行为：**
+- 🎯 只显示 **High** 和 **Medium** 优先级风险
+- 🟢 无风险时，显示 **"Healthy"** 状态
+- 🚫 过滤掉 **Critical** 和 **Low** 级别（减少信息过载）
+
+**原因：**
+- High 和 Medium 是最需要立即处理的可操作风险
+- 避免用户被过多低优先级风险淹没
+- 提供更清晰的行动优先级
+
+### 高级用法
+
+用户可以通过参数查看所有级别：
+
+```bash
+# 查看所有 Critical 风险
+python3 scripts/get_risks.py --level Critical
+
+# 查看所有风险（包括 Critical, High, Medium, Low, Info）
+python3 scripts/get_risks.py --level all
 ```
-生成风险修复报告
+
+### 健康状态查询
+
+当资源无 High/Medium 风险时，显示健康状态：
+
+```bash
+# 显示健康状态（即使有 High/Medium 风险，也会显示健康产品）
+python3 scripts/get_risks.py --healthy-only
 ```
 
 ## 支持的风险类型
@@ -166,18 +211,20 @@ Codex: [执行命令]
 腾讯云智能顾问定义的风险级别：
 
 | 级别 | 优先级 | 描述 | 建议操作 |
-|------|--------|------|----------|
+|------|--------|------|----------|----------|
 | Critical | P0 | 严重安全或可用性风险 | 立即处理 |
 | High | P1 | 重要安全或配置风险 | 尽快处理 |
 | Medium | P2 | 中等风险 | 计划修复 |
 | Low | P3 | 低风险 | 适时处理 |
 | Info | P4 | 信息性提示 | 仅查看 |
 
+**Skill 默认只显示 High 和 Medium 级别的风险。**
+
 ## 常见问题
 
 ### Q: 如何查看所有风险？
 
-A: 直接说「获取腾讯云风险列表」，Skill 会显示所有风险并按优先级排序。
+A: 直接说「获取腾讯云风险列表」，Skill 会显示 High 和 Medium 风险并按优先级排序。
 
 ### Q: 能否自动修复所有风险？
 
@@ -191,13 +238,16 @@ A: tccli 是腾讯云命令行工具，通过它可以调用腾讯云各个产�
 
 A: 可以说「获取 CVM 产品的风险」或「获取 CLB 的风险」来过滤特定产品。
 
-### Q: 修复失败怎么办？
+### Q: 无风险时显示什么？
 
-A: Skill 会显示错误信息。你可以检查：
-- tccli 是否正确配置
-- 你的账户是否有相应权限
-- 资源 ID 是否正确
-- 网络连接是否正常
+A: 默认显示 **"Healthy"** 状态，表示资源健康，无需修复。
+
+### Q: 如何查看所有风险级别？
+
+A: 使用参数：
+- `--level all` - 查看所有风险级别
+- `--level Critical` - 只查看 Critical 风险
+- `--level all` - 查看包括 Critical 在内的所有风险
 
 ## 故障排除
 
@@ -224,6 +274,34 @@ Error: UnauthorizedOperation
 ```
 
 **解决方案：** 确认你的账户具有执行相应操作的权限。
+
+## 更新 Skill
+
+### 自动更新
+
+Skill 提供了 `update.sh` 脚本用于自动更新：
+
+```bash
+# 下载最新版本并安装
+./update.sh
+```
+
+更新脚本会：
+1. 检查当前版本
+2. 从 GitHub 获取最新版本
+3. 下载新的 `.skill` 文件
+4. 备份旧版本
+5. 安装新版本
+6. 重启 OpenClaw
+
+详细说明请参阅 [UPDATE.md](UPDATE.md)。
+
+### 手动更新
+
+1. 从 [Releases](releases) 下载最新的 `.skill` 文件
+2. 备份旧版本（可选）
+3. 将新文件复制到 `~/.openclaw/skills/`
+4. 重启 OpenClaw
 
 ## 参与贡献
 
